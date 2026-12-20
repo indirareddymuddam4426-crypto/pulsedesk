@@ -1,6 +1,6 @@
-{
+ {
   "name": "pulsedesk-backend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "PulseDesk backend API",
   "main": "server.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "cors": "^2.8.5",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.9.14",
     "pg": "^8.11.5"
   }
-}
+ }
