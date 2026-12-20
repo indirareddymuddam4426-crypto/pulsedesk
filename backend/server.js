@@ -3,13 +3,12 @@ const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const nodemailer = require('nodemailer');
 const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET;
 const EMAIL_USER = process.env.EMAIL_USER;
-const EMAIL_PASS = process.env.EMAIL_PASS;
+const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = '7d';
 const MAX_OTP_ATTEMPTS = 5;
@@ -19,21 +18,13 @@ if (!JWT_SECRET) {
   process.exit(1);
 }
 
-if (!EMAIL_USER || !EMAIL_PASS) {
-  console.error('EMAIL_USER and EMAIL_PASS environment variables are required.');
+if (!EMAIL_USER || !BREVO_API_KEY) {
+  console.error('EMAIL_USER and BREVO_API_KEY environment variables are required.');
   process.exit(1);
 }
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-});
-
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: EMAIL_USER,
-    pass: EMAIL_PASS,
-  },
 });
 
 const app = express();
@@ -55,16 +46,27 @@ const signToken = (user) =>
     expiresIn: TOKEN_EXPIRY,
   });
 
-const sendOtpEmail = (email, otp) =>
-  transporter.sendMail({
-    from: `"PulseDesk" <${EMAIL_USER}>`,
-    to: email,
-    subject: 'Your PulseDesk verification code',
-    text: `Your PulseDesk verification code is ${otp}. It expires in 5 minutes.`,
-    html: `<p>Your PulseDesk verification code is:</p>
-           <h2 style="letter-spacing:4px;">${otp}</h2>
-           <p>This code expires in 5 minutes.</p>`,
+const sendOtpEmail = async (email, otp) => {
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'api-key': BREVO_API_KEY,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: 'PulseDesk', email: EMAIL_USER },
+      to: [{ email }],
+      subject: 'Your PulseDesk verification code',
+      htmlContent: `<p>Your PulseDesk verification code is:</p><h2 style="letter-spacing:4px;">${otp}</h2><p>This code expires in 5 minutes.</p>`,
+    }),
   });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Brevo API error (${response.status}): ${errorText}`);
+  }
+};
 
 // ---------- Middleware ----------
 
