@@ -1,21 +1,39 @@
+ const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const nodemailer = require('nodemailer');
 const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET;
+const EMAIL_USER = process.env.EMAIL_USER;
+const EMAIL_PASS = process.env.EMAIL_PASS;
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = '7d';
+const MAX_OTP_ATTEMPTS = 5;
 
 if (!JWT_SECRET) {
   console.error('JWT_SECRET environment variable is required.');
   process.exit(1);
 }
 
+if (!EMAIL_USER || !EMAIL_PASS) {
+  console.error('EMAIL_USER and EMAIL_PASS environment variables are required.');
+  process.exit(1);
+}
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+});
+
+const transporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: EMAIL_USER,
+    pass: EMAIL_PASS,
+  },
 });
 
 const app = express();
@@ -27,12 +45,25 @@ app.use(express.json());
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STRONG_PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
-// Used to keep login timing similar when the email does not exist.
+// Keeps login timing similar when the email does not exist.
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', SALT_ROUNDS);
+
+const generateOtp = () => String(crypto.randomInt(100000, 1000000));
 
 const signToken = (user) =>
   jwt.sign({ user_id: user.id, email: user.email }, JWT_SECRET, {
     expiresIn: TOKEN_EXPIRY,
+  });
+
+const sendOtpEmail = (email, otp) =>
+  transporter.sendMail({
+    from: `"PulseDesk" <${EMAIL_USER}>`,
+    to: email,
+    subject: 'Your PulseDesk verification code',
+    text: `Your PulseDesk verification code is ${otp}. It expires in 5 minutes.`,
+    html: `<p>Your PulseDesk verification code is:</p>
+           <h2 style="letter-spacing:4px;">${otp}</h2>
+           <p>This code expires in 5 minutes.</p>`,
   });
 
 // ---------- Middleware ----------
@@ -78,21 +109,128 @@ app.post('/api/auth/signup', async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    const otp = generateOtp();
 
-    const { rows } = await pool.query(
-      'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email',
-      [normalizedEmail, passwordHash]
+    await pool.query(
+      `INSERT INTO users (email, password_hash, is_verified, otp_code, otp_expires_at, otp_attempts)
+       VALUES ($1, $2, FALSE, $3, NOW() + INTERVAL '5 minutes', 0)`,
+      [normalizedEmail, passwordHash, otp]
     );
 
-    const user = rows[0];
-    const token = signToken(user);
+    try {
+      await sendOtpEmail(normalizedEmail, otp);
+    } catch (mailErr) {
+      console.error('Signup OTP email error:', mailErr);
+      return res.status(500).json({
+        error: 'Account created, but the OTP email could not be sent. Please request a new OTP.',
+      });
+    }
 
-    return res.status(201).json({ token, user });
+    return res.status(201).json({ message: 'OTP sent to email', email: normalizedEmail });
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Email already registered' });
     }
     console.error('Signup error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/auth/verify-otp', async (req, res) => {
+  try {
+    const { email, otp } = req.body || {};
+
+    if (typeof email !== 'string' || (typeof otp !== 'string' && typeof otp !== 'number')) {
+      return res.status(400).json({ error: 'Email and OTP are required' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const submittedOtp = String(otp).trim();
+
+    const { rows } = await pool.query(
+      `SELECT id, email, otp_code, otp_attempts, (NOW() > otp_expires_at) AS otp_expired
+       FROM users
+       WHERE email = $1`,
+      [normalizedEmail]
+    );
+
+    const user = rows[0];
+
+    if (!user || !user.otp_code) {
+      return res.status(400).json({ error: 'Invalid OTP' });
+    }
+
+    if (user.otp_attempts >= MAX_OTP_ATTEMPTS) {
+      return res
+        .status(429)
+        .json({ error: 'Too many failed attempts. Please request a new OTP.' });
+    }
+
+    if (user.otp_expired) {
+      return res.status(400).json({ error: 'OTP expired. Please request a new OTP.' });
+    }
+
+    if (submittedOtp !== user.otp_code) {
+      await pool.query(
+        'UPDATE users SET otp_attempts = otp_attempts + 1 WHERE id = $1',
+        [user.id]
+      );
+      return res.status(400).json({ error: 'Invalid OTP' });
+    }
+
+    await pool.query(
+      `UPDATE users
+       SET is_verified = TRUE, otp_code = NULL, otp_expires_at = NULL, otp_attempts = 0
+       WHERE id = $1`,
+      [user.id]
+    );
+
+    const token = signToken(user);
+
+    return res.status(200).json({
+      token,
+      user: { id: user.id, email: user.email },
+    });
+  } catch (err) {
+    console.error('Verify OTP error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/auth/resend-otp', async (req, res) => {
+  try {
+    const { email } = req.body || {};
+
+    if (typeof email !== 'string') {
+      return res.status(400).json({ error: 'Email is required' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const otp = generateOtp();
+
+    const { rows } = await pool.query(
+      `UPDATE users
+       SET otp_code = $1, otp_expires_at = NOW() + INTERVAL '5 minutes', otp_attempts = 0
+       WHERE email = $2 AND is_verified = FALSE
+       RETURNING email`,
+      [otp, normalizedEmail]
+    );
+
+    if (rows.length > 0) {
+      try {
+        await sendOtpEmail(rows[0].email, otp);
+      } catch (mailErr) {
+        console.error('Resend OTP email error:', mailErr);
+        return res.status(500).json({ error: 'Failed to send OTP email. Please try again.' });
+      }
+    }
+
+    // Generic response so account existence is not revealed.
+    return res
+      .status(200)
+      .json({ message: 'If the account exists and is unverified, a new OTP has been sent' });
+  } catch (err) {
+    console.error('Resend OTP error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -108,7 +246,7 @@ app.post('/api/auth/login', async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     const { rows } = await pool.query(
-      'SELECT id, email, password_hash FROM users WHERE email = $1',
+      'SELECT id, email, password_hash, is_verified FROM users WHERE email = $1',
       [normalizedEmail]
     );
 
@@ -120,6 +258,10 @@ app.post('/api/auth/login', async (req, res) => {
 
     if (!record || !isMatch) {
       return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    if (!record.is_verified) {
+      return res.status(403).json({ error: 'Please verify your email OTP first' });
     }
 
     const user = { id: record.id, email: record.email };
