@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET;
 const EMAIL_USER = process.env.EMAIL_USER;
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
+const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = '7d';
 const MAX_OTP_ATTEMPTS = 5;
@@ -21,6 +22,10 @@ if (!JWT_SECRET) {
 if (!EMAIL_USER || !BREVO_API_KEY) {
   console.error('EMAIL_USER and BREVO_API_KEY environment variables are required.');
   process.exit(1);
+}
+
+if (!WEBHOOK_SECRET) {
+  console.warn('WEBHOOK_SECRET is not set. All webhook requests will be rejected.');
 }
 
 const pool = new Pool({
@@ -38,6 +43,18 @@ const STRONG_PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
 // Keeps login timing similar when the email does not exist.
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', SALT_ROUNDS);
+
+const VALID_SOURCES = ['gmail', 'outlook', 'github', 'linkedin', 'slack'];
+
+const isNonEmptyString = (value) => typeof value === 'string' && value.trim() !== '';
+
+// Constant-time secret comparison; fails closed if no secret is configured.
+const secretsMatch = (provided) => {
+  if (!WEBHOOK_SECRET || typeof provided !== 'string') return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(WEBHOOK_SECRET).digest();
+  return crypto.timingSafeEqual(a, b);
+};
 
 const generateOtp = () => String(crypto.randomInt(100000, 1000000));
 
@@ -306,6 +323,90 @@ app.get('/api/dashboard', verifyToken, async (req, res) => {
     });
   } catch (err) {
     console.error('Dashboard error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ---------- Webhook Routes ----------
+
+app.post('/api/webhooks/ingest', async (req, res) => {
+  try {
+    // Guard 1: Webhook secret
+    if (!secretsMatch(req.headers['x-webhook-secret'])) {
+      return res.status(401).json({ error: 'Invalid webhook secret' });
+    }
+
+    // Guard 2: Input & source validation
+    const { user_email, external_msg_id, source, sender, subject, body_preview } =
+      req.body || {};
+
+    if (
+      !isNonEmptyString(user_email) ||
+      !isNonEmptyString(external_msg_id) ||
+      !isNonEmptyString(source) ||
+      !isNonEmptyString(sender)
+    ) {
+      return res.status(400).json({
+        error: 'user_email, external_msg_id, source, and sender are required',
+      });
+    }
+
+    if (!VALID_SOURCES.includes(source)) {
+      return res.status(400).json({
+        error: `source must be one of: ${VALID_SOURCES.join(', ')}`,
+      });
+    }
+
+    if (
+      (subject != null && typeof subject !== 'string') ||
+      (body_preview != null && typeof body_preview !== 'string')
+    ) {
+      return res.status(400).json({ error: 'subject and body_preview must be strings' });
+    }
+
+    // Guard 3: Verified user lookup
+    const normalizedEmail = user_email.trim().toLowerCase();
+
+    const userResult = await pool.query(
+      'SELECT id, is_verified FROM users WHERE email = $1',
+      [normalizedEmail]
+    );
+
+    const user = userResult.rows[0];
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!user.is_verified) {
+      return res.status(403).json({ error: 'User email is not verified' });
+    }
+
+    // Guard 4: Idempotency shield
+    const { rows } = await pool.query(
+      `INSERT INTO messages (user_id, external_msg_id, source, sender, subject, body_preview, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'queued')
+       ON CONFLICT (external_msg_id) DO NOTHING
+       RETURNING id`,
+      [
+        user.id,
+        external_msg_id.trim(),
+        source,
+        sender,
+        subject ?? null,
+        body_preview ?? null,
+      ]
+    );
+
+    if (rows.length === 0) {
+      return res
+        .status(200)
+        .json({ status: 'duplicate_ignored', message: 'Message already ingested' });
+    }
+
+    return res.status(201).json({ status: 'queued', message_id: rows[0].id });
+  } catch (err) {
+    console.error('Webhook ingest error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
