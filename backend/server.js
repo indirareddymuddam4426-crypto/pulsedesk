@@ -34,7 +34,13 @@ const pool = new Pool({
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 
 // ---------- Helpers ----------
 
@@ -54,6 +60,20 @@ const secretsMatch = (provided) => {
   const a = crypto.createHash('sha256').update(provided).digest();
   const b = crypto.createHash('sha256').update(WEBHOOK_SECRET).digest();
   return crypto.timingSafeEqual(a, b);
+};
+
+// Verifies GitHub's X-Hub-Signature-256 header; fails closed if no secret is configured.
+const verifyGithubSignature = (req) => {
+  const signature = req.headers['x-hub-signature-256'];
+  if (!WEBHOOK_SECRET || typeof signature !== 'string') return false;
+
+  const payload = req.rawBody || Buffer.from(JSON.stringify(req.body));
+  const expected =
+    'sha256=' + crypto.createHmac('sha256', WEBHOOK_SECRET).update(payload).digest('hex');
+
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
 const generateOtp = () => String(crypto.randomInt(100000, 1000000));
@@ -407,6 +427,73 @@ app.post('/api/webhooks/ingest', async (req, res) => {
     return res.status(201).json({ status: 'queued', message_id: rows[0].id });
   } catch (err) {
     console.error('Webhook ingest error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/webhooks/github', async (req, res) => {
+  try {
+    // 1. Signature verification
+    if (!verifyGithubSignature(req)) {
+      return res.status(401).json({ error: 'Invalid GitHub signature' });
+    }
+
+    // 2. Verified user lookup
+    const userEmail = req.query.user_email;
+
+    if (!isNonEmptyString(userEmail)) {
+      return res.status(400).json({ error: 'user_email query parameter is required' });
+    }
+
+    const userResult = await pool.query(
+      'SELECT id, is_verified FROM users WHERE email = $1',
+      [userEmail.trim().toLowerCase()]
+    );
+
+    const user = userResult.rows[0];
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!user.is_verified) {
+      return res.status(403).json({ error: 'User email is not verified' });
+    }
+
+    // 3. Translate the GitHub payload
+    const event = req.headers['x-github-event'];
+
+    if (event === 'ping') {
+      return res.status(200).json({ message: 'GitHub webhook connected!' });
+    }
+
+    const body = req.body || {};
+    const item = body.issue || body.pull_request;
+
+    if (!item) {
+      return res.status(200).json({ message: 'Event ignored' });
+    }
+
+    const externalMsgId = 'gh_' + (item.id || Date.now());
+    const sender = item.user?.login || 'github';
+    const subject = `[${body.repository?.name || 'unknown'}] ${body.action}: ${item.title || '(no title)'}`;
+    const bodyPreview = (item.body || '').slice(0, 300);
+
+    const { rows } = await pool.query(
+      `INSERT INTO messages (user_id, external_msg_id, source, sender, subject, body_preview, status)
+       VALUES ($1, $2, 'github', $3, $4, $5, 'queued')
+       ON CONFLICT (external_msg_id) DO NOTHING
+       RETURNING id`,
+      [user.id, externalMsgId, sender, subject, bodyPreview]
+    );
+
+    if (rows.length === 0) {
+      return res.status(200).json({ status: 'duplicate_ignored' });
+    }
+
+    return res.status(201).json({ status: 'queued', message_id: rows[0].id });
+  } catch (err) {
+    console.error('GitHub webhook error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
