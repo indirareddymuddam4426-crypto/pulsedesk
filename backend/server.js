@@ -10,6 +10,12 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const EMAIL_USER = process.env.EMAIL_USER;
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
+const GOOGLE_CONFIGURED = Boolean(
+  GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REDIRECT_URI
+);
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = '7d';
 const MAX_OTP_ATTEMPTS = 5;
@@ -27,6 +33,15 @@ if (!EMAIL_USER || !BREVO_API_KEY) {
 if (!WEBHOOK_SECRET) {
   console.warn('WEBHOOK_SECRET is not set. All webhook requests will be rejected.');
 }
+
+if (!GOOGLE_CONFIGURED) {
+  console.warn(
+    'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or GOOGLE_REDIRECT_URI is not set. Gmail routes are disabled.'
+  );
+}
+
+// Separate secret so OAuth state tokens can never be used as login tokens.
+const OAUTH_STATE_SECRET = `${JWT_SECRET}:gmail-oauth-state`;
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -75,6 +90,50 @@ const verifyGithubSignature = (req) => {
   const b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
+
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';
+const GMAIL_API_URL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const GMAIL_SCOPES = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/userinfo.email',
+];
+
+const googleTokenRequest = async (params) => {
+  const response = await fetch(GOOGLE_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID,
+      client_secret: GOOGLE_CLIENT_SECRET,
+      ...params,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Google token error (${response.status}): ${errorText}`);
+  }
+
+  return response.json();
+};
+
+const googleApiGet = async (url, accessToken) => {
+  const response = await fetch(url, {
+    headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Google API error (${response.status}): ${errorText}`);
+  }
+
+  return response.json();
+};
+
+const getHeader = (headers, name) =>
+  (headers || []).find((h) => h.name.toLowerCase() === name.toLowerCase())?.value;
 
 const generateOtp = () => String(crypto.randomInt(100000, 1000000));
 
@@ -494,6 +553,182 @@ app.post('/api/webhooks/github', async (req, res) => {
     return res.status(201).json({ status: 'queued', message_id: rows[0].id });
   } catch (err) {
     console.error('GitHub webhook error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ---------- Google OAuth & Gmail Sync Routes ----------
+
+app.get('/api/oauth/gmail/connect', (req, res) => {
+  if (!GOOGLE_CONFIGURED) {
+    return res.status(500).json({ error: 'Google OAuth is not configured' });
+  }
+
+  const { token } = req.query;
+
+  if (!isNonEmptyString(token)) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+
+  // Signed, short-lived state carrying the user_id (protects the callback from forgery).
+  const state = jwt.sign({ user_id: decoded.user_id }, OAUTH_STATE_SECRET, {
+    expiresIn: '10m',
+  });
+
+  const params = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: GOOGLE_REDIRECT_URI,
+    response_type: 'code',
+    scope: GMAIL_SCOPES.join(' '),
+    access_type: 'offline',
+    prompt: 'consent',
+    state,
+  });
+
+  return res.redirect(`${GOOGLE_AUTH_URL}?${params.toString()}`);
+});
+
+app.get('/api/oauth/gmail/callback', async (req, res) => {
+  try {
+    if (!GOOGLE_CONFIGURED) {
+      return res.status(500).send('<h2>Google OAuth is not configured.</h2>');
+    }
+
+    const { code, state, error } = req.query;
+
+    if (error) {
+      return res
+        .status(400)
+        .send('<h2>Gmail connection was cancelled or denied. Please try again.</h2>');
+    }
+
+    if (!isNonEmptyString(code) || !isNonEmptyString(state)) {
+      return res.status(400).send('<h2>Invalid connection request. Please try again.</h2>');
+    }
+
+    let userId;
+    try {
+      userId = jwt.verify(state, OAUTH_STATE_SECRET).user_id;
+    } catch (err) {
+      return res
+        .status(400)
+        .send('<h2>Connection request expired or invalid. Please try again.</h2>');
+    }
+
+    const tokens = await googleTokenRequest({
+      code,
+      redirect_uri: GOOGLE_REDIRECT_URI,
+      grant_type: 'authorization_code',
+    });
+
+    const profile = await googleApiGet(GOOGLE_USERINFO_URL, tokens.access_token);
+
+    if (!profile.email) {
+      throw new Error('Google did not return an email address');
+    }
+
+    const expiresAt = new Date(Date.now() + (tokens.expires_in || 3600) * 1000);
+
+    await pool.query(
+      `INSERT INTO connected_accounts (user_id, provider, account_email, access_token, refresh_token, expires_at)
+       VALUES ($1, 'gmail', $2, $3, $4, $5)
+       ON CONFLICT (user_id, provider, account_email) DO UPDATE SET
+         access_token = EXCLUDED.access_token,
+         refresh_token = COALESCE(EXCLUDED.refresh_token, connected_accounts.refresh_token),
+         expires_at = EXCLUDED.expires_at`,
+      [userId, profile.email.toLowerCase(), tokens.access_token, tokens.refresh_token || null, expiresAt]
+    );
+
+    return res
+      .status(200)
+      .send('<h2>Gmail Connected! You can close this tab and sync your inbox.</h2>');
+  } catch (err) {
+    console.error('Gmail OAuth callback error:', err);
+    return res
+      .status(500)
+      .send('<h2>Something went wrong connecting Gmail. Please try again.</h2>');
+  }
+});
+
+app.post('/api/sync/gmail', verifyToken, async (req, res) => {
+  try {
+    if (!GOOGLE_CONFIGURED) {
+      return res.status(500).json({ error: 'Google OAuth is not configured' });
+    }
+
+    const userId = req.user.user_id;
+
+    const { rows: accounts } = await pool.query(
+      `SELECT id, account_email, refresh_token
+       FROM connected_accounts
+       WHERE user_id = $1 AND provider = 'gmail'`,
+      [userId]
+    );
+
+    let syncedCount = 0;
+    let failedAccounts = 0;
+
+    for (const account of accounts) {
+      try {
+        if (!account.refresh_token) {
+          throw new Error('No refresh token stored for this account');
+        }
+
+        const tokens = await googleTokenRequest({
+          refresh_token: account.refresh_token,
+          grant_type: 'refresh_token',
+        });
+        const accessToken = tokens.access_token;
+
+        const list = await googleApiGet(`${GMAIL_API_URL}/messages?maxResults=5`, accessToken);
+
+        const details = await Promise.all(
+          (list.messages || []).map((m) =>
+            googleApiGet(
+              `${GMAIL_API_URL}/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`,
+              accessToken
+            )
+          )
+        );
+
+        for (const msg of details) {
+          const headers = msg.payload?.headers;
+
+          const { rows } = await pool.query(
+            `INSERT INTO messages (user_id, external_msg_id, source, sender, subject, body_preview, status)
+             VALUES ($1, $2, 'gmail', $3, $4, $5, 'queued')
+             ON CONFLICT (external_msg_id) DO NOTHING
+             RETURNING id`,
+            [
+              userId,
+              'gmail_' + msg.id,
+              getHeader(headers, 'From') || 'unknown',
+              getHeader(headers, 'Subject') || null,
+              msg.snippet || null,
+            ]
+          );
+
+          if (rows.length > 0) syncedCount++;
+        }
+      } catch (accountErr) {
+        failedAccounts++;
+        console.error(`Gmail sync failed for ${account.account_email}:`, accountErr);
+      }
+    }
+
+    const result = { synced_count: syncedCount };
+    if (failedAccounts > 0) result.failed_accounts = failedAccounts;
+
+    return res.status(200).json(result);
+  } catch (err) {
+    console.error('Gmail sync error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
