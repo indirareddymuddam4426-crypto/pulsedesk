@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+ const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
@@ -724,6 +724,33 @@ app.patch('/api/messages/:id/priority', verifyToken, async (req, res) => {
   }
 });
 
+app.patch('/api/tasks/:id/toggle', verifyToken, async (req, res) => {
+  try {
+    const taskId = Number(req.params.id);
+
+    if (!Number.isInteger(taskId) || taskId <= 0 || taskId > 2147483647) {
+      return res.status(400).json({ error: 'Invalid task id' });
+    }
+
+    const { rows } = await pool.query(
+      `UPDATE tasks
+       SET is_completed = NOT is_completed
+       WHERE id = $1 AND user_id = $2
+       RETURNING id, user_id, message_id, title, due_date, is_completed, created_at`,
+      [taskId, req.user.user_id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+
+    return res.status(200).json(rows[0]);
+  } catch (err) {
+    console.error('Task toggle error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // ---------- Webhook Routes ----------
 
 app.post('/api/webhooks/ingest', async (req, res) => {
@@ -963,6 +990,10 @@ app.get('/api/oauth/gmail/callback', async (req, res) => {
          expires_at = EXCLUDED.expires_at`,
       [userId, profile.email.toLowerCase(), tokens.access_token, tokens.refresh_token || null, expiresAt]
     );
+
+    if (process.env.FRONTEND_URL) {
+      return res.redirect(`${process.env.FRONTEND_URL}?gmail=connected`);
+    }
 
     return res
       .status(200)
