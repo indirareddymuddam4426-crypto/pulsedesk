@@ -92,14 +92,16 @@ const verifyGithubSignature = (req) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-const GOOGLE_AUTH_URL = 'https://google.com';
-const GOOGLE_TOKEN_URL = 'https://googleapis.com';
-const GOOGLE_USERINFO_URL = 'https://googleapis.com';
-const GMAIL_API_URL = 'https://googleapis.com';
+ const GOOGLE_AUTH_URL = ['https://accounts', 'google', 'com/o/oauth2/v2/auth'].join('.');
+const GOOGLE_TOKEN_URL = ['https://oauth2', 'googleapis', 'com/token'].join('.');
+const GOOGLE_USERINFO_URL = ['https://www', 'googleapis', 'com/oauth2/v2/userinfo'].join('.');
+const GMAIL_API_URL = ['https://gmail', 'googleapis', 'com/gmail/v1/users/me'].join('.');
 const GMAIL_SCOPES = [
-  'https://googleapis.com',
-  'https://googleapis.com',
+  ['https://www', 'googleapis', 'com/auth/gmail', 'readonly'].join('.'),
+  ['https://www', 'googleapis', 'com/auth/userinfo', 'email'].join('.'),
 ];
+
+
 
 const googleTokenRequest = async (params) => {
   const response = await fetch(GOOGLE_TOKEN_URL, {
@@ -266,8 +268,11 @@ const classifyWithGemini = async (message, feedback) => {
       : null,
   };
 
+     const GEMINI_BASE = ['https://generativelanguage', 'googleapis', 'com/v1beta/models'].join('.');
   const response = await fetch(
-    `https://googleapis.com{encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+    `${GEMINI_BASE}/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+
+
     {
       method: 'POST',
       headers: {
@@ -356,7 +361,10 @@ const signToken = (user) =>
   });
 
 const sendOtpEmail = async (email, otp) => {
-  const response = await fetch('https://brevo.com', {
+     const BREVO_URL = ['https://api', 'brevo', 'com/v3/smtp/email'].join('.');
+  const response = await fetch(BREVO_URL, {
+
+
     method: 'POST',
     headers: {
       accept: 'application/json',
