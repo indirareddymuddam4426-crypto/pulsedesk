@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+ import { useState, useEffect } from "react";
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
@@ -6,7 +6,7 @@ const API_BASE =
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("pd_token") || "");
-  const [mode, setMode] = useState("login"); // "login" | "signup" | "otp"
+  const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
@@ -14,7 +14,8 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [accounts, setAccounts] = useState([]);
-  const [filter, setFilter] = useState("ALL");
+  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [sourceFilter, setSourceFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [selectedMsg, setSelectedMsg] = useState(null);
 
@@ -38,11 +39,17 @@ export default function App() {
         return;
       }
       const data = await res.json();
-      setMessages(data.messages || []);
+      const loadedMsgs = data.messages || [];
+      setMessages(loadedMsgs);
       setTasks(data.tasks || []);
       setAccounts(data.connected_accounts || []);
+      if (loadedMsgs.length > 0) {
+        setSelectedMsg((prev) =>
+          prev ? loadedMsgs.find((m) => m.id === prev.id) || loadedMsgs[0] : loadedMsgs[0]
+        );
+      }
     } catch {
-      notify("error", "Cannot reach server yet (waking up Render—try again in 10s).");
+      notify("error", "Waking up Render server—please try again in 10 seconds.");
     } finally {
       setLoading(false);
     }
@@ -78,7 +85,7 @@ export default function App() {
         notify("error", data.error || "Authentication failed.");
       }
     } catch {
-      notify("error", "Server waking up on Render—please click again in 15 seconds.");
+      notify("error", "Server waking up on Render—click again in 15 seconds.");
     } finally {
       setLoading(false);
     }
@@ -97,12 +104,9 @@ export default function App() {
       if (res.ok && data.token) {
         localStorage.setItem("pd_token", data.token);
         setToken(data.token);
-        notify("success", "Email verified! Welcome to PulseDesk.");
       } else {
         notify("error", data.error || "Invalid or expired OTP.");
       }
-    } catch {
-      notify("error", "Network error verifying OTP.");
     } finally {
       setLoading(false);
     }
@@ -116,15 +120,13 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
-      const data = await res.json();
       if (res.ok) notify("success", "Fresh 6-digit OTP sent to your inbox!");
-      else notify("error", data.error || "Could not resend OTP.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSyncGmail = async () => {
+  const handleSyncAll = async () => {
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/sync/gmail`, {
@@ -133,10 +135,10 @@ export default function App() {
       });
       const data = await res.json();
       if (res.ok) {
-        notify("success", `Synced ${data.synced_count || 0} messages from Gmail.`);
+        notify("success", `Synced ${data.synced_count || 0} new messages from Gmail.`);
         await loadDashboard();
       } else {
-        notify("error", data.error || "Connect Gmail first before syncing.");
+        notify("error", data.error || "Sync failed.");
       }
     } finally {
       setLoading(false);
@@ -145,7 +147,7 @@ export default function App() {
 
   const handleRunTriage = async () => {
     setLoading(true);
-    notify("success", "Running Hybrid Rules + Gemini AI Triage...");
+    notify("success", "Running Hybrid Rules + Gemini AI Triage on full message content...");
     try {
       const res = await fetch(`${API_BASE}/api/triage/run`, {
         method: "POST",
@@ -156,7 +158,7 @@ export default function App() {
         notify("success", `AI Triage complete! Processed ${data.processed_count || 0} messages.`);
         await loadDashboard();
       } else {
-        notify("error", data.error || "Triage run failed.");
+        notify("error", data.error || "Triage failed.");
       }
     } finally {
       setLoading(false);
@@ -190,7 +192,7 @@ export default function App() {
       });
       if (res.ok) await loadDashboard();
     } catch {
-      notify("error", "Could not toggle task.");
+      notify("error", "Could not update task.");
     }
   };
 
@@ -199,96 +201,99 @@ export default function App() {
     setToken("");
     setMessages([]);
     setTasks([]);
+    setSelectedMsg(null);
   };
 
-  const priorityColor = (label) => {
-    if (label === "HIGH") return "#ef4444";
-    if (label === "MEDIUM") return "#f59e0b";
-    return "#94a3b8";
+  const priorityBadge = (label) => {
+    if (label === "HIGH") return { bg: "#fee2e2", color: "#b91c1c", dot: "#ef4444" };
+    if (label === "MEDIUM") return { bg: "#fef3c7", color: "#b45309", dot: "#f59e0b" };
+    return { bg: "#f1f5f9", color: "#475569", dot: "#94a3b8" };
+  };
+
+  const avatarLetter = (sender) => {
+    const clean = (sender || "?").replace(/["'<]/g, "").trim();
+    return (clean[0] || "?").toUpperCase();
   };
 
   const visibleMessages = messages.filter((m) => {
-    const matchesTab = filter === "ALL" || m.priority_label === filter;
+    const matchPrio = priorityFilter === "ALL" || m.priority_label === priorityFilter;
+    const matchSrc = sourceFilter === "ALL" || (m.source || "").toLowerCase() === sourceFilter;
     const q = search.toLowerCase();
-    const matchesQuery =
+    const matchQ =
       !q ||
       (m.sender || "").toLowerCase().includes(q) ||
       (m.subject || "").toLowerCase().includes(q) ||
       (m.ai_summary || "").toLowerCase().includes(q);
-    return matchesTab && matchesQuery;
+    return matchPrio && matchSrc && matchQ;
   });
 
   if (!token) {
     return (
-      <div style={styles.authWrap}>
-        <div style={styles.authCard}>
-          <div style={styles.logoRow}>
-            <span style={styles.logoDot} />
-            <h1 style={styles.brandTitle}>PulseDesk</h1>
+      <div style={s.authWrap}>
+        <div style={s.authCard}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={s.brandIcon}>P</div>
+            <div>
+              <h1 style={{ margin: 0, fontSize: 20, color: "#0f172a" }}>PulseDesk</h1>
+              <div style={{ fontSize: 12, color: "#64748b" }}>Unified AI Priority Workspace</div>
+            </div>
           </div>
-          <p style={styles.subtitle}>AI-Powered Unified Priority Inbox &amp; Task Triage</p>
 
           {banner.text && (
-            <div style={banner.type === "error" ? styles.errBox : styles.okBox}>{banner.text}</div>
+            <div style={banner.type === "error" ? s.errBox : s.okBox}>{banner.text}</div>
           )}
 
           {mode !== "otp" ? (
             <>
-              <div style={styles.tabRow}>
-                <button
-                  onClick={() => setMode("login")}
-                  style={mode === "login" ? styles.activeTab : styles.tabBtn}
-                >
+              <div style={s.tabRow}>
+                <button onClick={() => setMode("login")} style={mode === "login" ? s.activeTab : s.tabBtn}>
                   Log In
                 </button>
-                <button
-                  onClick={() => setMode("signup")}
-                  style={mode === "signup" ? styles.activeTab : styles.tabBtn}
-                >
+                <button onClick={() => setMode("signup")} style={mode === "signup" ? s.activeTab : s.tabBtn}>
                   Sign Up
                 </button>
               </div>
-              <form onSubmit={handleAuth} style={styles.form}>
+              <form onSubmit={handleAuth} style={s.form}>
                 <input
                   type="email"
                   required
-                  placeholder="Work or personal email"
+                  placeholder="Email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  style={styles.input}
+                  style={s.input}
                 />
                 <input
                   type="password"
                   required
-                  placeholder="Password (min 6 chars)"
+                  placeholder="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  style={styles.input}
+                  style={s.input}
                 />
-                <button type="submit" disabled={loading} style={styles.primaryBtn}>
+                <button type="submit" disabled={loading} style={s.primaryBtn}>
                   {loading ? "Please wait..." : mode === "signup" ? "Create Account & Send OTP" : "Log In"}
                 </button>
               </form>
             </>
           ) : (
-            <form onSubmit={handleVerifyOtp} style={styles.form}>
-              <p style={{ fontSize: 14, color: "#475569", margin: 0 }}>
-                Enter the 6-digit verification code sent to <b>{email}</b>:
+            <form onSubmit={handleVerifyOtp} style={s.form}>
+              <p style={{ fontSize: 13, color: "#475569", margin: 0 }}>
+                Enter the 6-digit code sent to <b>{email}</b>:
               </p>
               <input
                 type="text"
                 maxLength={6}
                 required
-                placeholder="6-digit OTP"
+                placeholder="000000"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
-                style={{ ...styles.input, letterSpacing: 6, textAlign: "center", fontSize: 18 }}
+                style={{ ...s.input, letterSpacing: 6, textAlign: "center", fontSize: 18 }}
               />
-              <button type="submit" disabled={loading} style={styles.primaryBtn}>
-                {loading ? "Verifying..." : "Verify Email & Enter Dashboard"}
+              <button type="submit" disabled={loading} style={s.primaryBtn}>
+                {loading ? "Verifying..." : "Verify & Open Workspace"}
               </button>
-              <button type="button" onClick={handleResendOtp} style={styles.linkBtn}>
-                Resend 6-digit OTP
+              <button type="button" onClick={handleResendOtp} style={s.linkBtn}>
+                Resend OTP
               </button>
             </form>
           )}
@@ -298,140 +303,120 @@ export default function App() {
   }
 
   return (
-    <div style={styles.page}>
-      <header style={styles.header}>
-        <div style={styles.logoRow}>
-          <span style={styles.logoDot} />
-          <strong style={{ fontSize: 19, color: "#0f172a" }}>PulseDesk</strong>
-          <span style={styles.pillMuted}>
-            {accounts.length > 0 ? `Connected: ${accounts.map((a) => a.provider).join(", ")}` : "No inbox linked"}
-          </span>
+    <div style={s.shell}>
+      {/* Top Bar */}
+      <header style={s.topbar}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={s.brandIcon}>P</div>
+          <strong style={{ fontSize: 17, color: "#0f172a" }}>PulseDesk</strong>
         </div>
 
         <input
           type="text"
-          placeholder="Search sender, subject, or AI summary..."
+          placeholder="Search mail, GitHub alerts, or AI summaries..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={styles.searchInput}
+          style={s.searchBar}
         />
 
-        <div style={styles.actions}>
-          <a
-            href={`${API_BASE}/api/oauth/gmail/connect?token=${token}`}
-            style={styles.outlineBtn}
-          >
-            + Connect Gmail
-          </a>
-          <button onClick={handleSyncGmail} disabled={loading} style={styles.outlineBtn}>
-            Sync Gmail
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button onClick={handleSyncAll} disabled={loading} style={s.outlineBtn}>
+            {loading ? "Syncing..." : "↻ Sync Inbox"}
           </button>
-          <button onClick={handleRunTriage} disabled={loading} style={styles.primaryBtnSm}>
-            {loading ? "Working..." : "Run AI Triage"}
+          <button onClick={handleRunTriage} disabled={loading} style={s.primaryBtnSm}>
+            ✦ Run AI Triage
           </button>
-          <button onClick={logout} style={styles.ghostBtn}>
+          <button onClick={logout} style={s.ghostBtn}>
             Log Out
           </button>
         </div>
       </header>
 
       {banner.text && (
-        <div style={{ maxWidth: 1240, margin: "12px auto 0", padding: "0 20px" }}>
-          <div style={banner.type === "error" ? styles.errBox : styles.okBox}>{banner.text}</div>
+        <div style={{ padding: "8px 20px 0" }}>
+          <div style={banner.type === "error" ? s.errBox : s.okBox}>{banner.text}</div>
         </div>
       )}
 
-      <main style={styles.grid}>
-        <section style={styles.panel}>
-          <div style={styles.panelTop}>
-            <div style={styles.filterGroup}>
-              {["ALL", "HIGH", "MEDIUM", "LOW"].map((lvl) => (
-                <button
-                  key={lvl}
-                  onClick={() => setFilter(lvl)}
-                  style={filter === lvl ? styles.filterActive : styles.filterBtn}
-                >
-                  {lvl} (
-                  {lvl === "ALL"
-                    ? messages.length
-                    : messages.filter((m) => m.priority_label === lvl).length}
-                  )
-                </button>
-              ))}
+      {/* 3-Pane Workspace */}
+      <div style={s.workspace}>
+        {/* Pane 1: Left Navigation Sidebar */}
+        <aside style={s.sidebar}>
+          <div style={s.sideSectionTitle}>PRIORITY VIEWS</div>
+          {[
+            { id: "ALL", label: "All Messages", count: messages.length },
+            { id: "HIGH", label: "High Priority", count: messages.filter((m) => m.priority_label === "HIGH").length },
+            { id: "MEDIUM", label: "Medium", count: messages.filter((m) => m.priority_label === "MEDIUM").length },
+            { id: "LOW", label: "Low / Bulk", count: messages.filter((m) => m.priority_label === "LOW").length },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setPriorityFilter(item.id)}
+              style={priorityFilter === item.id ? s.navActive : s.navItem}
+            >
+              <span>{item.label}</span>
+              <span style={s.navCount}>{item.count}</span>
+            </button>
+          ))}
+
+          <div style={{ ...s.sideSectionTitle, marginTop: 20 }}>CHANNELS</div>
+          {[
+            { id: "ALL", label: "All Channels" },
+            { id: "gmail", label: "Gmail" },
+            { id: "github", label: "GitHub" },
+            { id: "outlook", label: "Outlook" },
+          ].map((ch) => (
+            <button
+              key={ch.id}
+              onClick={() => setSourceFilter(ch.id)}
+              style={sourceFilter === ch.id ? s.navActive : s.navItem}
+            >
+              <span>{ch.label}</span>
+            </button>
+          ))}
+
+          <div style={{ ...s.sideSectionTitle, marginTop: 20 }}>CONNECTED INBOXES</div>
+          {accounts.map((acc) => (
+            <div key={acc.id} style={s.connectedPill}>
+              ● {acc.provider.toUpperCase()}: {acc.account_email}
             </div>
+          ))}
+          <a href={`${API_BASE}/api/oauth/gmail/connect?token=${token}`} style={s.connectBtn}>
+            + Connect Gmail
+          </a>
+          <a href={`${API_BASE}/api/oauth/outlook/connect?token=${token}`} style={s.connectBtn}>
+            + Connect Outlook
+          </a>
+
+          {/* Action Tasks inside Left/Bottom Panel */}
+          <div style={{ ...s.sideSectionTitle, marginTop: 24 }}>
+            ACTION TASKS ({tasks.filter((t) => !t.is_completed).length})
           </div>
-
-          {visibleMessages.length === 0 ? (
-            <p style={styles.emptyText}>No messages in this view yet. Click Sync Gmail or Run AI Triage.</p>
-          ) : (
-            visibleMessages.map((m) => (
-              <div
-                key={m.id}
-                onClick={() => setSelectedMsg(selectedMsg?.id === m.id ? null : m)}
-                style={{
-                  ...styles.msgCard,
-                  borderLeft: `4px solid ${priorityColor(m.priority_label)}`,
-                }}
-              >
-                <div style={styles.msgTop}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={styles.sourceTag}>{(m.source || "email").toUpperCase()}</span>
-                    <strong style={{ color: "#0f172a", fontSize: 14 }}>{m.sender}</strong>
-                    <span style={styles.scoreBadge}>{m.priority_score ?? 0}/100</span>
-                  </div>
-                  <select
-                    value={m.priority_label || "LOW"}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => handlePriorityOverride(m.id, e.target.value)}
-                    style={styles.select}
-                  >
-                    <option value="HIGH">HIGH</option>
-                    <option value="MEDIUM">MEDIUM</option>
-                    <option value="LOW">LOW</option>
-                  </select>
-                </div>
-
-                <div style={styles.subject}>{m.subject || "(No subject)"}</div>
-                {m.ai_summary && <div style={styles.aiSummary}>AI: {m.ai_summary}</div>}
-                {selectedMsg?.id === m.id && m.body_preview && (
-                  <div style={styles.previewBox}>{m.body_preview}</div>
-                )}
-              </div>
-            ))
-          )}
-        </section>
-
-        <aside style={styles.panel}>
-          <h3 style={{ margin: "0 0 12px", fontSize: 16, color: "#0f172a" }}>
-            Auto-Extracted Action Tasks ({tasks.filter((t) => !t.is_completed).length} open)
-          </h3>
           {tasks.length === 0 ? (
-            <p style={styles.emptyText}>
-              No action tasks extracted yet. Click &ldquo;Run AI Triage&rdquo; to detect deadlines &amp; action items.
-            </p>
+            <div style={{ fontSize: 12, color: "#94a3b8", padding: "4px 8px" }}>No open tasks</div>
           ) : (
             tasks.map((t) => (
-              <label key={t.id} style={styles.taskRow}>
+              <label key={t.id} style={s.taskItem}>
                 <input
                   type="checkbox"
                   checked={!!t.is_completed}
                   onChange={() => handleToggleTask(t.id)}
-                  style={{ width: 16, height: 16, accentColor: "#2563eb" }}
+                  style={{ marginTop: 2, accentColor: "#2563eb" }}
                 />
-                <div style={{ flex: 1 }}>
+                <div>
                   <div
                     style={{
-                      fontSize: 14,
-                      fontWeight: 500,
-                      color: t.is_completed ? "#94a3b8" : "#0f172a",
+                      fontSize: 12.5,
+                      color: t.is_completed ? "#94a3b8" : "#1e293b",
                       textDecoration: t.is_completed ? "line-through" : "none",
+                      fontWeight: 500,
                     }}
                   >
                     {t.title}
                   </div>
                   {t.due_date && (
-                    <div style={{ fontSize: 12, color: "#dc2626", marginTop: 2 }}>
-                      Due: {new Date(t.due_date).toLocaleString()}
+                    <div style={{ fontSize: 11, color: "#dc2626" }}>
+                      Due {new Date(t.due_date).toLocaleDateString()}
                     </div>
                   )}
                 </div>
@@ -439,236 +424,270 @@ export default function App() {
             ))
           )}
         </aside>
-      </main>
+
+        {/* Pane 2: Center Inbox Feed */}
+        <section style={s.feedPane}>
+          {visibleMessages.length === 0 ? (
+            <div style={{ padding: 32, textAlign: "center", color: "#64748b", fontSize: 14 }}>
+              No messages match this filter. Click <b>↻ Sync Inbox</b> or <b>✦ Run AI Triage</b>.
+            </div>
+          ) : (
+            visibleMessages.map((m) => {
+              const badge = priorityBadge(m.priority_label);
+              const isSelected = selectedMsg?.id === m.id;
+              return (
+                <div
+                  key={m.id}
+                  onClick={() => setSelectedMsg(m)}
+                  style={{
+                    ...s.mailRow,
+                    background: isSelected ? "#eff6ff" : "#ffffff",
+                    borderLeft: `3px solid ${badge.dot}`,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                      <div style={s.avatarSm}>{avatarLetter(m.sender)}</div>
+                      <span style={s.senderName}>{m.sender}</span>
+                    </div>
+                    <span style={{ ...s.prioPill, background: badge.bg, color: badge.color }}>
+                      {m.priority_label} · {m.priority_score ?? 0}
+                    </span>
+                  </div>
+                  <div style={s.rowSubject}>{m.subject || "(No subject)"}</div>
+                  <div style={s.rowSnippet}>{m.ai_summary || m.body_preview}</div>
+                </div>
+              );
+            })
+          )}
+        </section>
+
+        {/* Pane 3: Right Gmail-Style Full Reading Pane */}
+        <main style={s.readerPane}>
+          {!selectedMsg ? (
+            <div style={{ padding: 48, textAlign: "center", color: "#94a3b8" }}>
+              Select a message on the left to read its full content
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+              {/* Email Header (Gmail Style) */}
+              <div style={s.readerHeader}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+                  <h2 style={{ margin: 0, fontSize: 19, color: "#0f172a", lineHeight: 1.35 }}>
+                    {selectedMsg.subject || "(No subject)"}
+                  </h2>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                    <span style={s.sourceChip}>{(selectedMsg.source || "email").toUpperCase()}</span>
+                    <select
+                      value={selectedMsg.priority_label || "LOW"}
+                      onChange={(e) => handlePriorityOverride(selectedMsg.id, e.target.value)}
+                      style={s.select}
+                    >
+                      <option value="HIGH">HIGH Priority</option>
+                      <option value="MEDIUM">MEDIUM Priority</option>
+                      <option value="LOW">LOW Priority</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
+                  <div style={s.avatarLg}>{avatarLetter(selectedMsg.sender)}</div>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "#0f172a" }}>{selectedMsg.sender}</div>
+                    <div style={{ fontSize: 12, color: "#64748b" }}>
+                      to me · {selectedMsg.received_at ? new Date(selectedMsg.received_at).toLocaleString() : "Recent"}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Deep AI Triage Insight Banner */}
+                {selectedMsg.ai_summary && (
+                  <div style={s.aiBox}>
+                    <strong style={{ color: "#1d4ed8", fontSize: 12 }}>✦ AI TRIAGE SUMMARY: </strong>
+                    <span style={{ color: "#1e293b", fontSize: 13 }}>{selectedMsg.ai_summary}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Full Rich Email Body (Exact Gmail HTML Render or Clean Full Plain Text) */}
+              <div style={s.readerBody}>
+                {selectedMsg.html_body ? (
+                  <iframe
+                    title="Email Content"
+                    sandbox="allow-popups allow-popups-to-escape-sandbox"
+                    srcDoc={selectedMsg.html_body}
+                    style={{ width: "100%", height: "100%", minHeight: 520, border: "none", background: "#fff" }}
+                  />
+                ) : (
+                  <div style={{ padding: 24, fontSize: 14.5, lineHeight: 1.65, color: "#1e293b", whiteSpace: "pre-wrap" }}>
+                    {selectedMsg.full_body || selectedMsg.body_preview || "(No message body)"}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
 
-const styles = {
-  page: { minHeight: "100vh", background: "#f6f8fc", fontFamily: "Inter, system-ui, sans-serif" },
-  header: {
+const s = {
+  shell: { display: "flex", flexDirection: "column", height: "100vh", background: "#f6f8fc", fontFamily: "Inter, system-ui, sans-serif" },
+  topbar: {
     display: "flex",
-    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
-    padding: "14px 24px",
+    gap: 14,
+    padding: "10px 20px",
     background: "#ffffff",
     borderBottom: "1px solid #e2e8f0",
   },
-  logoRow: { display: "flex", alignItems: "center", gap: 10 },
-  logoDot: { width: 12, height: 12, borderRadius: "50%", background: "#2563eb" },
-  pillMuted: {
-    fontSize: 12,
-    background: "#f1f5f9",
-    color: "#475569",
-    padding: "4px 10px",
-    borderRadius: 999,
-  },
-  searchInput: {
-    flex: "1 1 260px",
-    maxWidth: 380,
-    padding: "8px 14px",
+  brandIcon: {
+    width: 30,
+    height: 30,
     borderRadius: 8,
-    border: "1px solid #cbd5e1",
-    fontSize: 14,
-    background: "#f8fafc",
-  },
-  actions: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  grid: {
-    maxWidth: 1240,
-    margin: "20px auto",
-    padding: "0 20px 40px",
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 2fr) minmax(280px, 1fr)",
-    gap: 20,
-    alignItems: "start",
-  },
-  panel: {
-    background: "#ffffff",
-    borderRadius: 12,
-    border: "1px solid #e2e8f0",
-    padding: 18,
-    boxShadow: "0 1px 3px rgba(15,23,42,0.04)",
-  },
-  panelTop: { display: "flex", justifyContent: "space-between", marginBottom: 14 },
-  filterGroup: { display: "flex", gap: 6, flexWrap: "wrap" },
-  filterBtn: {
-    padding: "6px 12px",
-    borderRadius: 8,
-    border: "1px solid #e2e8f0",
-    background: "#fff",
-    color: "#475569",
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  filterActive: {
-    padding: "6px 12px",
-    borderRadius: 8,
-    border: "1px solid #2563eb",
-    background: "#eff6ff",
-    color: "#1d4ed8",
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  msgCard: {
-    padding: "12px 14px",
-    borderRadius: 8,
-    border: "1px solid #e2e8f0",
-    marginBottom: 10,
-    background: "#fff",
-    cursor: "pointer",
-  },
-  msgTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  sourceTag: {
-    fontSize: 10,
+    background: "#2563eb",
+    color: "#fff",
     fontWeight: 700,
-    padding: "2px 7px",
-    borderRadius: 4,
-    background: "#e2e8f0",
-    color: "#334155",
-  },
-  scoreBadge: {
-    fontSize: 11,
-    fontWeight: 600,
-    padding: "2px 8px",
-    borderRadius: 999,
-    background: "#f1f5f9",
-    color: "#0f172a",
-  },
-  select: {
-    padding: "4px 8px",
-    borderRadius: 6,
-    border: "1px solid #cbd5e1",
-    fontSize: 12,
-    fontWeight: 600,
-    background: "#f8fafc",
-  },
-  subject: { fontSize: 14, fontWeight: 600, color: "#1e293b", marginTop: 6 },
-  aiSummary: { fontSize: 13, color: "#2563eb", marginTop: 4 },
-  previewBox: {
-    marginTop: 8,
-    padding: 10,
-    borderRadius: 6,
-    background: "#f8fafc",
-    fontSize: 13,
-    color: "#475569",
-    whiteSpace: "pre-wrap",
-  },
-  taskRow: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 10,
-    padding: "10px 0",
-    borderBottom: "1px solid #f1f5f9",
-    cursor: "pointer",
-  },
-  emptyText: { fontSize: 14, color: "#64748b", margin: "16px 0" },
-  authWrap: {
-    minHeight: "100vh",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    background: "#f6f8fc",
-    padding: 16,
-    fontFamily: "Inter, system-ui, sans-serif",
   },
-  authCard: {
-    width: "100%",
-    maxWidth: 400,
-    background: "#fff",
-    padding: 28,
-    borderRadius: 14,
-    border: "1px solid #e2e8f0",
-    boxShadow: "0 4px 16px rgba(15,23,42,0.06)",
-  },
-  brandTitle: { margin: 0, fontSize: 22, color: "#0f172a" },
-  subtitle: { margin: "6px 0 20px", fontSize: 14, color: "#64748b" },
-  tabRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 16 },
-  tabBtn: {
-    padding: 8,
-    borderRadius: 8,
-    border: "1px solid #e2e8f0",
-    background: "#f8fafc",
-    cursor: "pointer",
-    fontWeight: 600,
-    color: "#475569",
-  },
-  activeTab: {
-    padding: 8,
-    borderRadius: 8,
-    border: "1px solid #2563eb",
-    background: "#eff6ff",
-    cursor: "pointer",
-    fontWeight: 600,
-    color: "#1d4ed8",
-  },
-  form: { display: "flex", flexDirection: "column", gap: 12 },
-  input: { padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 },
-  primaryBtn: {
-    padding: "11px 16px",
-    borderRadius: 8,
-    border: "none",
-    background: "#2563eb",
-    color: "#fff",
-    fontWeight: 600,
-    fontSize: 14,
-    cursor: "pointer",
-  },
-  primaryBtnSm: {
+  searchBar: {
+    flex: 1,
+    maxWidth: 480,
     padding: "8px 14px",
-    borderRadius: 8,
-    border: "none",
-    background: "#2563eb",
-    color: "#fff",
-    fontWeight: 600,
-    fontSize: 13,
-    cursor: "pointer",
+    borderRadius: 999,
+    border: "1px solid #e2e8f0",
+    background: "#f1f5f9",
+    fontSize: 13.5,
+    outline: "none",
   },
-  outlineBtn: {
-    padding: "7px 12px",
-    borderRadius: 8,
-    border: "1px solid #cbd5e1",
-    background: "#fff",
-    color: "#0f172a",
-    fontWeight: 600,
-    fontSize: 13,
-    textDecoration: "none",
-    cursor: "pointer",
+  workspace: {
+    flex: 1,
+    display: "grid",
+    gridTemplateColumns: "235px 360px minmax(0, 1fr)",
+    overflow: "hidden",
   },
-  ghostBtn: {
+  sidebar: {
+    background: "#f8fafc",
+    borderRight: "1px solid #e2e8f0",
+    padding: "16px 12px",
+    overflowY: "auto",
+  },
+  sideSectionTitle: { fontSize: 11, fontWeight: 700, color: "#94a3b8", letterSpacing: 0.6, padding: "0 8px 6px" },
+  navItem: {
+    width: "100%",
+    display: "flex",
+    justifyContent: "space-between",
     padding: "7px 10px",
     borderRadius: 8,
     border: "none",
     background: "transparent",
-    color: "#64748b",
+    color: "#334155",
     fontSize: 13,
+    fontWeight: 500,
     cursor: "pointer",
+    textAlign: "left",
   },
-  linkBtn: {
-    background: "none",
+  navActive: {
+    width: "100%",
+    display: "flex",
+    justifyContent: "space-between",
+    padding: "7px 10px",
+    borderRadius: 8,
     border: "none",
-    color: "#2563eb",
+    background: "#dbeafe",
+    color: "#1d4ed8",
     fontSize: 13,
+    fontWeight: 600,
     cursor: "pointer",
-    textDecoration: "underline",
+    textAlign: "left",
   },
-  errBox: {
-    padding: "10px 12px",
-    borderRadius: 8,
-    background: "#fef2f2",
-    color: "#b91c1c",
-    fontSize: 13,
-    marginBottom: 12,
-  },
-  okBox: {
-    padding: "10px 12px",
-    borderRadius: 8,
-    background: "#f0fdf4",
+  navCount: { fontSize: 11.5, color: "#64748b" },
+  connectedPill: {
+    fontSize: 11,
     color: "#15803d",
-    fontSize: 13,
-    marginBottom: 12,
+    background: "#dcfce7",
+    padding: "5px 8px",
+    borderRadius: 6,
+    marginBottom: 6,
+    wordBreak: "break-all",
   },
+  connectBtn: {
+    display: "block",
+    textAlign: "center",
+    padding: "7px 10px",
+    marginTop: 6,
+    borderRadius: 8,
+    border: "1px dashed #94a3b8",
+    color: "#1e293b",
+    fontSize: 12.5,
+    fontWeight: 600,
+    textDecoration: "none",
+    background: "#fff",
+  },
+  taskItem: { display: "flex", gap: 8, padding: "6px 8px", cursor: "pointer" },
+  feedPane: {
+    background: "#ffffff",
+    borderRight: "1px solid #e2e8f0",
+    overflowY: "auto",
+  },
+  mailRow: {
+    padding: "12px 14px",
+    borderBottom: "1px solid #f1f5f9",
+    cursor: "pointer",
+  },
+  avatarSm: {
+    width: 24,
+    height: 24,
+    borderRadius: "50%",
+    background: "#e2e8f0",
+    color: "#334155",
+    fontSize: 11,
+    fontWeight: 700,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  avatarLg: {
+    width: 38,
+    height: 38,
+    borderRadius: "50%",
+    background: "#2563eb",
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: 700,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  senderName: { fontSize: 13, fontWeight: 600, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  prioPill: { fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, flexShrink: 0 },
+  rowSubject: { fontSize: 13, fontWeight: 600, color: "#1e293b", marginTop: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  rowSnippet: { fontSize: 12, color: "#64748b", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  readerPane: { background: "#ffffff", overflowY: "auto", display: "flex", flexDirection: "column" },
+  readerHeader: { padding: "20px 24px 16px", borderBottom: "1px solid #e2e8f0" },
+  sourceChip: { fontSize: 11, fontWeight: 700, padding: "4px 8px", borderRadius: 6, background: "#f1f5f9", color: "#334155" },
+  select: { padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12, fontWeight: 600 },
+  aiBox: { marginTop: 14, padding: "10px 14px", borderRadius: 8, background: "#eff6ff", border: "1px solid #bfdbfe" },
+  readerBody: { flex: 1, background: "#ffffff" },
+  outlineBtn: { padding: "7px 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: 12.5, fontWeight: 600, cursor: "pointer" },
+  primaryBtnSm: { padding: "7px 14px", borderRadius: 8, border: "none", background: "#2563eb", color: "#fff", fontSize: 12.5, fontWeight: 600, cursor: "pointer" },
+  ghostBtn: { padding: "7px 10px", border: "none", background: "transparent", color: "#64748b", fontSize: 12.5, cursor: "pointer" },
+  authWrap: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f6f8fc", padding: 16, fontFamily: "Inter, system-ui, sans-serif" },
+  authCard: { width: "100%", maxWidth: 380, background: "#fff", padding: 28, borderRadius: 14, border: "1px solid #e2e8f0", boxShadow: "0 4px 16px rgba(15,23,42,0.06)" },
+  tabRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, margin: "18px 0 14px" },
+  tabBtn: { padding: 8, borderRadius: 8, border: "1px solid #e2e8f0", background: "#f8fafc", cursor: "pointer", fontWeight: 600, color: "#475569" },
+  activeTab: { padding: 8, borderRadius: 8, border: "1px solid #2563eb", background: "#eff6ff", cursor: "pointer", fontWeight: 600, color: "#1d4ed8" },
+  form: { display: "flex", flexDirection: "column", gap: 12 },
+  input: { padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 },
+  primaryBtn: { padding: "11px 16px", borderRadius: 8, border: "none", background: "#2563eb", color: "#fff", fontWeight: 600, fontSize: 14, cursor: "pointer" },
+  linkBtn: { background: "none", border: "none", color: "#2563eb", fontSize: 13, cursor: "pointer", textDecoration: "underline" },
+  errBox: { padding: "8px 12px", borderRadius: 8, background: "#fef2f2", color: "#b91c1c", fontSize: 13, marginTop: 10 },
+  okBox: { padding: "8px 12px", borderRadius: 8, background: "#f0fdf4", color: "#15803d", fontSize: 13, marginTop: 10 },
 };
+
