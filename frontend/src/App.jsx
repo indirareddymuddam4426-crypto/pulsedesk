@@ -5,9 +5,9 @@ const API_BASE =
   ["https://pulsedesk-backend-k0xj", "onrender", "com"].join(".");
 
 const PRIORITY_META = {
-  HIGH: { label: "Urgent", bg: "#f1f3f4", color: "#202124", dot: "#5f6368" },
-  MEDIUM: { label: "Important", bg: "#f1f3f4", color: "#202124", dot: "#5f6368" },
-  LOW: { label: "Updates", bg: "#f1f3f4", color: "#202124", dot: "#5f6368" },
+  HIGH: { label: "Urgent", bg: "#fce8e6", color: "#c5221f", dot: "#d93025" },
+  MEDIUM: { label: "Important", bg: "#fef7e0", color: "#b06000", dot: "#f9ab00" },
+  LOW: { label: "Updates", bg: "#f1f3f4", color: "#5f6368", dot: "#9aa0a6" },
 };
 
 const Icons = {
@@ -278,7 +278,7 @@ export default function App() {
 
   const getPriorityMeta = (label) => PRIORITY_META[label] || PRIORITY_META.LOW;
 
-  const avatarPalette = ["#5f6368", "#202124", "#3c4043", "#444746", "#80868b", "#5f6368"];
+  const avatarPalette = ["#1a73e8", "#d93025", "#188038", "#e37400", "#8430ce", "#007b83"];
   const getAvatarColor = (str) => avatarPalette[(str || "A").charCodeAt(0) % avatarPalette.length];
 
   const cleanSenderName = (sender) => {
@@ -312,9 +312,9 @@ export default function App() {
         <div style={g.authBox}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-              <rect width="24" height="24" rx="6" fill="#202124" />
+              <rect width="24" height="24" rx="6" fill="#1a73e8" />
               <path d="M5 8l7 5 7-5v8a1 1 0 01-1 1H6a1 1 0 01-1-1V8z" fill="#fff" />
-              <path d="M5 7a1 1 0 011-1h12a1 1 0 011 1l-7 5-7-5z" fill="#f1f3f4" />
+              <path d="M5 7a1 1 0 011-1h12a1 1 0 011 1l-7 5-7-5z" fill="#d2e3fc" />
             </svg>
             <span style={{ fontSize: 22, fontWeight: 500, color: "#202124", letterSpacing: -0.3 }}>
               PulseDesk
@@ -400,9 +400,9 @@ export default function App() {
           </button>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-              <rect width="24" height="24" rx="6" fill="#202124" />
+              <rect width="24" height="24" rx="6" fill="#1a73e8" />
               <path d="M5 8l7 5 7-5v8a1 1 0 01-1 1H6a1 1 0 01-1-1V8z" fill="#fff" />
-              <path d="M5 7a1 1 0 011-1h12a1 1 0 011 1l-7 5-7-5z" fill="#f1f3f4" />
+              <path d="M5 7a1 1 0 011-1h12a1 1 0 011 1l-7 5-7-5z" fill="#d2e3fc" />
             </svg>
             <span style={{ fontSize: 20, fontWeight: 500, color: "#3c4043", letterSpacing: -0.3 }}>
               PulseDesk
@@ -454,7 +454,7 @@ export default function App() {
           <aside style={g.leftRail}>
             <a href={`${API_BASE}/api/oauth/gmail/connect?token=${token}`} style={g.composeFab}>
               <svg width="20" height="20" viewBox="0 0 24 24">
-                <path fill="#5f6368" d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+                <path fill="#EA4335" d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
               </svg>
               <span>Connect Gmail</span>
             </a>
@@ -475,7 +475,7 @@ export default function App() {
                     style={active ? g.railPillActive : g.railPill}
                   >
                     <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <span style={{ display: "flex", color: active ? "#202124" : "#444746" }}>
+                      <span style={{ display: "flex", color: active ? "#041e49" : "#444746" }}>
                         <IconComp />
                       </span>
                       <span>{nav.label}</span>
@@ -503,7 +503,7 @@ export default function App() {
                     style={active ? g.railPillActive : g.railPill}
                   >
                     <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <span style={{ display: "flex", color: active ? "#202124" : "#444746" }}>
+                      <span style={{ display: "flex", color: active ? "#041e49" : "#444746" }}>
                         <IconComp />
                       </span>
                       <span>{src.label}</span>
@@ -519,7 +519,7 @@ export default function App() {
                 <div style={g.railLabel}>Connected Accounts</div>
                 {accounts.map((acc) => (
                   <div key={acc.id} style={g.linkedBadge}>
-                    <span style={{ color: "#5f6368", fontWeight: 700 }}>●</span> {acc.account_email}
+                    <span style={{ color: "#188038", fontWeight: 700 }}>●</span> {acc.account_email}
                   </div>
                 ))}
               </>
@@ -541,7 +541,7 @@ export default function App() {
                       type="checkbox"
                       checked={!!t.is_completed}
                       onChange={() => handleToggleTask(t.id)}
-                      style={{ marginTop: 3, accentColor: "#202124", cursor: "pointer" }}
+                      style={{ marginTop: 3, accentColor: "#1a73e8", cursor: "pointer" }}
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div
@@ -555,7 +555,7 @@ export default function App() {
                         {t.title}
                       </div>
                       {t.due_date && (
-                        <div style={{ fontSize: 11, color: "#5f6368", marginTop: 2 }}>
+                        <div style={{ fontSize: 11, color: "#d93025", marginTop: 2 }}>
                           Due {formatShortDate(t.due_date)}
                         </div>
                       )}
@@ -606,7 +606,7 @@ export default function App() {
                         }}
                         style={{
                           ...g.gmailRow,
-                          background: active ? "#f1f3f4" : "#ffffff",
+                          background: active ? "#e8f0fe" : "#ffffff",
                           borderLeft: `3px solid ${pMeta.dot}`,
                         }}
                       >
@@ -634,336 +634,169 @@ export default function App() {
                   })
                 )}
               </div>
+            </section>
+          )}
 
-{!selectedMsg ? (
-Select a conversation to read
-) : (
-<>
-{fullScreenRead && (
-setFullScreenRead(false)} style={g.backBtn}>
-← Back
-)}
-{(selectedMsg.source || "gmail").toUpperCase()}
-Score: {selectedMsg.priority_score ?? 0}/100
-setFullScreenRead(!fullScreenRead)} style={g.expandBtn}>
-{fullScreenRead ? "Split View" : "Full Screen"}
-handlePriorityOverride(selectedMsg.id, e.target.value)}
-style={g.prioDropdown}
->
-Urgent
-Important
-Updates
-{selectedMsg.subject || "(no subject)"}
-{avatarLetter(selectedMsg.sender)}
-{selectedMsg.sender}
-{selectedMsg.received_at ? new Date(selectedMsg.received_at).toLocaleString() : ""}
-to me
-{selectedMsg.ai_summary && (
-AI Brief
-{selectedMsg.ai_summary}
-)}
-{selectedMsg.html_body ? (
-` +
-selectedMsg.html_body.replace(/<noscript[\s
-§
-§
-⁠]*?</noscript>/gi, "")
+          <main style={g.readCol}>
+            {!selectedMsg ? (
+              <div style={{ margin: "auto", color: "#80868b", fontSize: 14 }}>
+                Select a conversation to read
+              </div>
+            ) : (
+              <>
+                <div style={g.readToolbar}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {fullScreenRead && (
+                      <button
+                        onClick={() => setFullScreenRead(false)}
+                        style={g.backBtn}
+                        title="Back to inbox list"
+                      >
+                        ← Back
+                      </button>
+                    )}
+                    <span style={g.sourceBadge}>
+                      {(selectedMsg.source || "gmail").toUpperCase()}
+                    </span>
+                    <span style={{ fontSize: 12, color: "#5f6368" }}>
+                      Score: <b>{selectedMsg.priority_score ?? 0}/100</b>
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <button
+                      onClick={() => setFullScreenRead(!fullScreenRead)}
+                      style={g.expandBtn}
+                      title={fullScreenRead ? "Exit full screen" : "Open full screen"}
+                    >
+                      {fullScreenRead ? "Split View" : "Full Screen"}
+                    </button>
+                    <select
+                      value={selectedMsg.priority_label || "LOW"}
+                      onChange={(e) => handlePriorityOverride(selectedMsg.id, e.target.value)}
+                      style={g.prioDropdown}
+                    >
+                      <option value="HIGH">Urgent</option>
+                      <option value="MEDIUM">Important</option>
+                      <option value="LOW">Updates</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={g.readScroll}>
+                  <h2 style={g.emailSubject}>{selectedMsg.subject || "(no subject)"}</h2>
+
+                  <div style={g.senderHeader}>
+                    <div style={{ ...g.circleAvatarLg, background: getAvatarColor(selectedMsg.sender) }}>
+                      {avatarLetter(selectedMsg.sender)}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                        <span style={{ fontSize: 14, fontWeight: 600, color: "#202124" }}>
+                          {selectedMsg.sender}
+                        </span>
+                        <span style={{ fontSize: 12, color: "#5f6368", flexShrink: 0 }}>
+                          {selectedMsg.received_at ? new Date(selectedMsg.received_at).toLocaleString() : ""}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: "#5f6368", marginTop: 1 }}>to me</div>
+                    </div>
+                  </div>
+
+                  {selectedMsg.ai_summary && (
+                    <div style={g.briefCard}>
+                      <span style={g.briefPill}>AI Brief</span>
+                      <span style={{ color: "#202124", fontSize: 13.5, lineHeight: 1.5 }}>
+                        {selectedMsg.ai_summary}
+                      </span>
+                    </div>
+                  )}
+
+                  <div style={g.emailBodyWrap}>
+                    {selectedMsg.html_body ? (
+                      <iframe
+                        title="Email Content"
+                        sandbox="allow-popups allow-popups-to-escape-sandbox"
+                        srcDoc={
+                          `<base target="_blank" />` +
+                          selectedMsg.html_body.replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
+                        }
+                        style={{ width: "100%", height: "100%", minHeight: 580, border: "none" }}
+                      />
+                    ) : (
+                      <div style={{ padding: "8px 4px", fontSize: 14.5, lineHeight: 1.7, color: "#202124", whiteSpace: "pre-wrap" }}>
+                        {selectedMsg.full_body || selectedMsg.body_preview || "(No message content)"}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </main>
+        </div>
+      </div>
+    </div>
+  );
 }
-style={{ width: "100%", height: "100%", minHeight: 580, border: "none" }}
-/>
-) : (
-{selectedMsg.full_body || selectedMsg.body_preview || "(No message content)"}
-)}
-      </>
-    )}
-  </main>
-</div>
-);
-}
+
 const g = {
-appShell: {
-display: "flex",
-flexDirection: "column",
-height: "100vh",
-background: "#f6f8fc",
-fontFamily: "'Google Sans', Roboto, Inter, system-ui, sans-serif",
-color: "#202124",
-},
-topHeader: {
-display: "flex",
-alignItems: "center",
-justifyContent: "space-between",
-gap: 16,
-padding: "8px 18px",
-height: 60,
-boxSizing: "border-box",
-},
-headerLeft: { display: "flex", alignItems: "center", gap: 10, minWidth: 210 },
-iconCircleBtn: {
-width: 38,
-height: 38,
-borderRadius: "50%",
-border: "none",
-background: "transparent",
-color: "#5f6368",
-cursor: "pointer",
-display: "flex",
-alignItems: "center",
-justifyContent: "center",
-},
-searchPill: {
-flex: 1,
-maxWidth: 680,
-display: "flex",
-alignItems: "center",
-gap: 10,
-background: "#eaf1fb",
-borderRadius: 999,
-padding: "0 16px",
-height: 44,
-},
-searchInput: {
-flex: 1,
-border: "none",
-background: "transparent",
-fontSize: 14.5,
-color: "#202124",
-outline: "none",
-},
-clearSearchBtn: { border: "none", background: "transparent", color: "#5f6368", cursor: "pointer" },
-headerRight: { display: "flex", alignItems: "center", gap: 8 },
-toolbarBtn: {
-display: "inline-flex",
-alignItems: "center",
-gap: 6,
-padding: "8px 14px",
-borderRadius: 999,
-border: "1px solid #dadce0",
-background: "#ffffff",
-color: "#3c4043",
-fontSize: 13,
-fontWeight: 500,
-cursor: "pointer",
-},
-aiActionBtn: {
-display: "inline-flex",
-alignItems: "center",
-gap: 6,
-padding: "8px 16px",
-borderRadius: 999,
-border: "none",
-background: "#1a73e8",
-color: "#ffffff",
-fontSize: 13,
-fontWeight: 500,
-cursor: "pointer",
-boxShadow: "0 1px 2px rgba(26,115,232,0.3)",
-},
-logoutChip: {
-padding: "8px 12px",
-borderRadius: 999,
-border: "none",
-background: "transparent",
-color: "#5f6368",
-fontSize: 13,
-cursor: "pointer",
-},
-toastWrap: { position: "fixed", bottom: 20, left: 24, zIndex: 50 },
-toastDark: {
-background: "#202124",
-color: "#ffffff",
-padding: "10px 18px",
-borderRadius: 8,
-fontSize: 13.5,
-boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
-},
-toastErr: {
-background: "#c5221f",
-color: "#ffffff",
-padding: "10px 18px",
-borderRadius: 8,
-fontSize: 13.5,
-},
-bodyWrap: { flex: 1, display: "flex", overflow: "hidden", padding: "0 16px 14px 8px" },
-leftRail: { width: 240, paddingRight: 12, overflowY: "auto", flexShrink: 0 },
-composeFab: {
-display: "inline-flex",
-alignItems: "center",
-gap: 10,
-background: "#c2e7ff",
-color: "#001d35",
-padding: "14px 20px",
-borderRadius: 16,
-fontSize: 14,
-fontWeight: 500,
-textDecoration: "none",
-margin: "4px 0 14px 6px",
-boxShadow: "0 1px 3px rgba(0,0,0,0.12)",
-},
-navGroup: { display: "flex", flexDirection: "column", gap: 2 },
-railPill: {
-display: "flex",
-justifyContent: "space-between",
-alignItems: "center",
-padding: "8px 16px",
-borderRadius: 999,
-border: "none",
-background: "transparent",
-color: "#202124",
-fontSize: 13.5,
-cursor: "pointer",
-textAlign: "left",
-},
-railPillActive: {
-display: "flex",
-justifyContent: "space-between",
-alignItems: "center",
-padding: "8px 16px",
-borderRadius: 999,
-border: "none",
-background: "#d3e3fd",
-color: "#041e49",
-fontSize: 13.5,
-fontWeight: 600,
-cursor: "pointer",
-textAlign: "left",
-},
-railDivider: { height: 1, background: "#e1e3e1", margin: "12px 12px" },
-railLabel: { fontSize: 12, fontWeight: 600, color: "#5f6368", padding: "2px 16px 6px" },
-linkedBadge: {
-fontSize: 12,
-color: "#3c4043",
-padding: "4px 16px",
-overflow: "hidden",
-textOverflow: "ellipsis",
-whiteSpace: "nowrap",
-},
-taskRow: { display: "flex", gap: 8, padding: "6px 10px", borderRadius: 8, cursor: "pointer" },
-whiteCard: {
-flex: 1,
-display: "grid",
-background: "#ffffff",
-borderRadius: 16,
-overflow: "hidden",
-boxShadow: "0 1px 2px rgba(60,64,67,0.1)",
-},
-listCol: {
-display: "flex",
-flexDirection: "column",
-borderRight: "1px solid #f1f3f4",
-overflow: "hidden",
-},
-listSubheader: {
-display: "flex",
-justifyContent: "space-between",
-alignItems: "center",
-padding: "10px 16px",
-borderBottom: "1px solid #f1f3f4",
-},
-miniIconBtn: {
-border: "none",
-background: "transparent",
-color: "#5f6368",
-cursor: "pointer",
-display: "flex",
-alignItems: "center",
-},
-listScroll: { flex: 1, overflowY: "auto" },
-gmailRow: {
-padding: "12px 16px",
-borderBottom: "1px solid #f1f3f4",
-cursor: "pointer",
-},
-circleAvatar: {
-width: 26,
-height: 26,
-borderRadius: "50%",
-color: "#fff",
-fontSize: 12,
-fontWeight: 600,
-display: "flex",
-alignItems: "center",
-justifyContent: "center",
-flexShrink: 0,
-},
-circleAvatarLg: {
-width: 40,
-height: 40,
-borderRadius: "50%",
-color: "#fff",
-fontSize: 16,
-fontWeight: 600,
-display: "flex",
-alignItems: "center",
-justifyContent: "center",
-flexShrink: 0,
-},
-rowSender: { fontSize: 13.5, fontWeight: 600, color: "#202124", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-chipTag: { fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 4 },
-rowSubj: { fontSize: 13, fontWeight: 500, color: "#202124", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-rowPrev: { fontSize: 12.5, color: "#5f6368", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-readCol: { display: "flex", flexDirection: "column", overflow: "hidden", background: "#ffffff" },
-readToolbar: {
-display: "flex",
-justifyContent: "space-between",
-alignItems: "center",
-padding: "10px 24px",
-borderBottom: "1px solid #f1f3f4",
-},
-backBtn: {
-padding: "5px 12px",
-borderRadius: 999,
-border: "1px solid #dadce0",
-background: "#f8f9fa",
-color: "#202124",
-fontSize: 12.5,
-fontWeight: 600,
-cursor: "pointer",
-},
-expandBtn: {
-padding: "5px 12px",
-borderRadius: 6,
-border: "1px solid #dadce0",
-background: "#ffffff",
-color: "#3c4043",
-fontSize: 12.5,
-fontWeight: 500,
-cursor: "pointer",
-},
-sourceBadge: { fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, background: "#e8f0fe", color: "#1967d2" },
-prioDropdown: { padding: "4px 10px", borderRadius: 6, border: "1px solid #dadce0", fontSize: 12.5, fontWeight: 500, color: "#202124" },
-readScroll: { flex: 1, overflowY: "auto", padding: "20px 28px" },
-emailSubject: { margin: "0 0 18px", fontSize: 21, fontWeight: 400, color: "#202124", lineHeight: 1.3 },
-senderHeader: { display: "flex", alignItems: "center", gap: 12, marginBottom: 16 },
-briefCard: {
-display: "flex",
-alignItems: "baseline",
-gap: 10,
-padding: "10px 14px",
-borderRadius: 10,
-background: "#f8f9fa",
-border: "1px solid #e8eaed",
-marginBottom: 18,
-},
-briefPill: {
-fontSize: 11,
-fontWeight: 700,
-padding: "2px 8px",
-borderRadius: 999,
-background: "#e8f0fe",
-color: "#1a73e8",
-flexShrink: 0,
-},
-emailBodyWrap: { flex: 1, minHeight: 540 },
-authPage: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f4f9", padding: 16, fontFamily: "'Google Sans', Roboto, Inter, sans-serif" },
-authBox: { width: "100%", maxWidth: 400, background: "#fff", padding: 36, borderRadius: 24, boxShadow: "0 1px 3px rgba(60,64,67,0.15)" },
-authTabs: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 18 },
-authTab: { padding: 9, borderRadius: 999, border: "1px solid #dadce0", background: "#fff", color: "#5f6368", fontWeight: 500, cursor: "pointer" },
-authTabActive: { padding: 9, borderRadius: 999, border: "none", background: "#d3e3fd", color: "#041e49", fontWeight: 600, cursor: "pointer" },
-authForm: { display: "flex", flexDirection: "column", gap: 14 },
-authInput: { padding: "12px 14px", borderRadius: 8, border: "1px solid #dadce0", fontSize: 15, outline: "none" },
-authSubmit: { padding: "11px 20px", borderRadius: 999, border: "none", background: "#1a73e8", color: "#fff", fontWeight: 500, fontSize: 14.5, cursor: "pointer" },
-textLink: { background: "none", border: "none", color: "#1a73e8", fontSize: 13.5, cursor: "pointer" },
-errBanner: { padding: "10px 12px", borderRadius: 8, background: "#fce8e6", color: "#c5221f", fontSize: 13, marginBottom: 14 },
-okBanner: { padding: "10px 12px", borderRadius: 8, background: "#e6f4ea", color: "#137333", fontSize: 13, marginBottom: 14 },
+  appShell: { display: "flex", flexDirection: "column", height: "100vh", background: "#f6f8fc", fontFamily: "'Google Sans', Roboto, Inter, system-ui, sans-serif", color: "#202124" },
+  topHeader: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "8px 18px", height: 60, boxSizing: "border-box" },
+  headerLeft: { display: "flex", alignItems: "center", gap: 10, minWidth: 210 },
+  iconCircleBtn: { width: 38, height: 38, borderRadius: "50%", border: "none", background: "transparent", color: "#5f6368", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" },
+  searchPill: { flex: 1, maxWidth: 680, display: "flex", alignItems: "center", gap: 10, background: "#eaf1fb", borderRadius: 999, padding: "0 16px", height: 44 },
+  searchInput: { flex: 1, border: "none", background: "transparent", fontSize: 14.5, color: "#202124", outline: "none" },
+  clearSearchBtn: { border: "none", background: "transparent", color: "#5f6368", cursor: "pointer" },
+  headerRight: { display: "flex", alignItems: "center", gap: 8 },
+  toolbarBtn: { display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 999, border: "1px solid #dadce0", background: "#ffffff", color: "#3c4043", fontSize: 13, fontWeight: 500, cursor: "pointer" },
+  aiActionBtn: { display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 999, border: "none", background: "#1a73e8", color: "#ffffff", fontSize: 13, fontWeight: 500, cursor: "pointer", boxShadow: "0 1px 2px rgba(26,115,232,0.3)" },
+  logoutChip: { padding: "8px 12px", borderRadius: 999, border: "none", background: "transparent", color: "#5f6368", fontSize: 13, cursor: "pointer" },
+  toastWrap: { position: "fixed", bottom: 20, left: 24, zIndex: 50 },
+  toastDark: { background: "#202124", color: "#ffffff", padding: "10px 18px", borderRadius: 8, fontSize: 13.5, boxShadow: "0 4px 12px rgba(0,0,0,0.2)" },
+  toastErr: { background: "#c5221f", color: "#ffffff", padding: "10px 18px", borderRadius: 8, fontSize: 13.5 },
+  bodyWrap: { flex: 1, display: "flex", overflow: "hidden", padding: "0 16px 14px 8px" },
+  leftRail: { width: 240, paddingRight: 12, overflowY: "auto", flexShrink: 0 },
+  composeFab: { display: "inline-flex", alignItems: "center", gap: 10, background: "#c2e7ff", color: "#001d35", padding: "14px 20px", borderRadius: 16, fontSize: 14, fontWeight: 500, textDecoration: "none", margin: "4px 0 14px 6px", boxShadow: "0 1px 3px rgba(0,0,0,0.12)" },
+  navGroup: { display: "flex", flexDirection: "column", gap: 2 },
+  railPill: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 16px", borderRadius: 999, border: "none", background: "transparent", color: "#202124", fontSize: 13.5, cursor: "pointer", textAlign: "left" },
+  railPillActive: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 16px", borderRadius: 999, border: "none", background: "#d3e3fd", color: "#041e49", fontSize: 13.5, fontWeight: 600, cursor: "pointer", textAlign: "left" },
+  railDivider: { height: 1, background: "#e1e3e1", margin: "12px 12px" },
+  railLabel: { fontSize: 12, fontWeight: 600, color: "#5f6368", padding: "2px 16px 6px" },
+  linkedBadge: { fontSize: 12, color: "#3c4043", padding: "4px 16px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  taskRow: { display: "flex", gap: 8, padding: "6px 10px", borderRadius: 8, cursor: "pointer" },
+  whiteCard: { flex: 1, display: "grid", background: "#ffffff", borderRadius: 16, overflow: "hidden", boxShadow: "0 1px 2px rgba(60,64,67,0.1)" },
+  listCol: { display: "flex", flexDirection: "column", borderRight: "1px solid #f1f3f4", overflow: "hidden" },
+  listSubheader: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 16px", borderBottom: "1px solid #f1f3f4" },
+  miniIconBtn: { border: "none", background: "transparent", color: "#5f6368", cursor: "pointer", display: "flex", alignItems: "center" },
+  listScroll: { flex: 1, overflowY: "auto" },
+  gmailRow: { padding: "12px 16px", borderBottom: "1px solid #f1f3f4", cursor: "pointer" },
+  circleAvatar: { width: 26, height: 26, borderRadius: "50%", color: "#fff", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  circleAvatarLg: { width: 40, height: 40, borderRadius: "50%", color: "#fff", fontSize: 16, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  rowSender: { fontSize: 13.5, fontWeight: 600, color: "#202124", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  chipTag: { fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 4 },
+  rowSubj: { fontSize: 13, fontWeight: 500, color: "#202124", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  rowPrev: { fontSize: 12.5, color: "#5f6368", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  readCol: { display: "flex", flexDirection: "column", overflow: "hidden", background: "#ffffff" },
+  readToolbar: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 24px", borderBottom: "1px solid #f1f3f4" },
+  backBtn: { padding: "5px 12px", borderRadius: 999, border: "1px solid #dadce0", background: "#f8f9fa", color: "#202124", fontSize: 12.5, fontWeight: 600, cursor: "pointer" },
+  expandBtn: { padding: "5px 12px", borderRadius: 6, border: "1px solid #dadce0", background: "#ffffff", color: "#3c4043", fontSize: 12.5, fontWeight: 500, cursor: "pointer" },
+  sourceBadge: { fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, background: "#e8f0fe", color: "#1967d2" },
+  prioDropdown: { padding: "4px 10px", borderRadius: 6, border: "1px solid #dadce0", fontSize: 12.5, fontWeight: 500, color: "#202124" },
+  readScroll: { flex: 1, overflowY: "auto", padding: "20px 28px" },
+  emailSubject: { margin: "0 0 18px", fontSize: 21, fontWeight: 400, color: "#202124", lineHeight: 1.3 },
+  senderHeader: { display: "flex", alignItems: "center", gap: 12, marginBottom: 16 },
+  briefCard: { display: "flex", alignItems: "baseline", gap: 10, padding: "10px 14px", borderRadius: 10, background: "#f8f9fa", border: "1px solid #e8eaed", marginBottom: 18 },
+  briefPill: { fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "#e8f0fe", color: "#1a73e8", flexShrink: 0 },
+  emailBodyWrap: { flex: 1, minHeight: 540 },
+  authPage: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f4f9", padding: 16, fontFamily: "'Google Sans', Roboto, Inter, sans-serif" },
+  authBox: { width: "100%", maxWidth: 400, background: "#fff", padding: 36, borderRadius: 24, boxShadow: "0 1px 3px rgba(60,64,67,0.15)" },
+  authTabs: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 18 },
+  authTab: { padding: 9, borderRadius: 999, border: "1px solid #dadce0", background: "#fff", color: "#5f6368", fontWeight: 500, cursor: "pointer" },
+  authTabActive: { padding: 9, borderRadius: 999, border: "none", background: "#d3e3fd", color: "#041e49", fontWeight: 600, cursor: "pointer" },
+  authForm: { display: "flex", flexDirection: "column", gap: 14 },
+  authInput: { padding: "12px 14px", borderRadius: 8, border: "1px solid #dadce0", fontSize: 15, outline: "none" },
+  authSubmit: { padding: "11px 20px", borderRadius: 999, border: "none", background: "#1a73e8", color: "#fff", fontWeight: 500, fontSize: 14.5, cursor: "pointer" },
+  textLink: { background: "none", border: "none", color: "#1a73e8", fontSize: 13.5, cursor: "pointer" },
+  errBanner: { padding: "10px 12px", borderRadius: 8, background: "#fce8e6", color: "#c5221f", fontSize: 13, marginBottom: 14 },
+  okBanner: { padding: "10px 12px", borderRadius: 8, background: "#e6f4ea", color: "#137333", fontSize: 13, marginBottom: 14 },
 };
