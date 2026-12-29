@@ -125,10 +125,33 @@ export default function App() {
       setLoading(false);
     }
   };
+ const autoSyncAndRefresh = async (silent = true) => {
+  if (!token) return;
+  if (!silent) setLoading(true);
+  try {
+    await fetch(`${API_BASE}/api/sync/gmail`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await fetch(`${API_BASE}/api/triage/run`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await loadDashboard(token);
+    if (!silent) notify("success", "Inbox refreshed and prioritized.");
+  } finally {
+    if (!silent) setLoading(false);
+  }
+};
 
-  useEffect(() => {
-    if (token) loadDashboard(token);
-  }, [token]);
+useEffect(() => {
+  if (!token) return;
+  loadDashboard(token);
+  const timer = setInterval(() => autoSyncAndRefresh(true), 30000);
+  return () => clearInterval(timer);
+}, [token]);
+
+
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -428,19 +451,22 @@ export default function App() {
           )}
         </div>
 
-        <div style={g.headerRight}>
-          <button onClick={handleSyncAll} disabled={loading} style={g.toolbarBtn} title="Sync latest 15 emails">
-            <Icons.Refresh />
-            <span>{loading ? "Syncing..." : "Sync"}</span>
-          </button>
-          <button onClick={handleRunTriage} disabled={loading} style={g.aiActionBtn}>
-            <Icons.Sparkle />
-            <span>Run Triage</span>
-          </button>
-          <button onClick={logout} style={g.logoutChip} title="Sign out">
-            Sign out
-          </button>
-        </div>
+      <div style={g.headerRight}>
+       <button
+         onClick={() => autoSyncAndRefresh(false)}
+         disabled={loading}
+         style={g.toolbarBtn}
+         title="Check for new messages now"
+       >
+         <Icons.Refresh />
+         <span>{loading ? "Refreshing..." : "Refresh"}</span>
+       </button>
+       <button onClick={logout} style={g.logoutChip} title="Sign out">
+         Sign out
+       </button>
+     </div>
+
+
       </header>
 
       {banner.text && (
