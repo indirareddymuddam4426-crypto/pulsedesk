@@ -603,8 +603,10 @@ app.get('/api/dashboard', verifyToken, async (req, res) => {
         `SELECT id, external_msg_id, source, sender, subject, body_preview, full_body, html_body,
                 status, priority_score, priority_label, ai_summary, received_at
          FROM messages
-         WHERE user_id = $1
-         ORDER BY priority_score DESC NULLS LAST, received_at DESC`,
+         WHERE user_id = $1 
+ORDER BY CASE priority_label WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END ASC, received_at DESC`,
+
+
         [userId]
       ),
       pool.query(
@@ -1063,8 +1065,9 @@ app.post('/api/sync/gmail', verifyToken, async (req, res) => {
           grant_type: 'refresh_token',
         });
         const accessToken = tokens.access_token;
+ const list = await googleApiGet(`${GMAIL_API_URL}/messages?maxResults=15`, accessToken);
 
-        const list = await googleApiGet(`${GMAIL_API_URL}/messages?maxResults=5`, accessToken);
+
 
         const details = await Promise.all(
           (list.messages || []).map((m) =>
