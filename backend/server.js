@@ -1036,7 +1036,7 @@ app.get('/api/oauth/gmail/callback', async (req, res) => {
   }
 });
 
-app.post('/api/sync/gmail', verifyToken, async (req, res) => {
+ app.post('/api/sync/gmail', verifyToken, async (req, res) => {
   try {
     if (!GOOGLE_CONFIGURED) {
       return res.status(500).json({ error: 'Google OAuth is not configured' });
@@ -1065,9 +1065,8 @@ app.post('/api/sync/gmail', verifyToken, async (req, res) => {
           grant_type: 'refresh_token',
         });
         const accessToken = tokens.access_token;
- const list = await googleApiGet(`${GMAIL_API_URL}/messages?maxResults=15`, accessToken);
 
-
+        const list = await googleApiGet(`${GMAIL_API_URL}/messages?maxResults=15`, accessToken);
 
         const details = await Promise.all(
           (list.messages || []).map((m) =>
@@ -1081,12 +1080,15 @@ app.post('/api/sync/gmail', verifyToken, async (req, res) => {
         for (const msg of details) {
           const headers = msg.payload?.headers;
           const { fullBody, htmlBody } = extractGmailBodies(msg.payload, msg.snippet || '');
+          const receivedAt = msg.internalDate
+            ? new Date(Number(msg.internalDate))
+            : new Date();
 
           const { rows } = await pool.query(
-            `INSERT INTO messages (user_id, external_msg_id, source, sender, subject, body_preview, full_body, html_body, status)
-             VALUES ($1, $2, 'gmail', $3, $4, $5, $6, $7, 'queued')
+            `INSERT INTO messages (user_id, external_msg_id, source, sender, subject, body_preview, full_body, html_body, received_at, status)
+             VALUES ($1, $2, 'gmail', $3, $4, $5, $6, $7, $8, 'queued')
              ON CONFLICT (external_msg_id) DO NOTHING
-             RETURNING id`,
+             RETURNING id, sender, subject, body_preview, full_body`,
             [
               userId,
               'gmail_' + msg.id,
@@ -1095,10 +1097,21 @@ app.post('/api/sync/gmail', verifyToken, async (req, res) => {
               msg.snippet || null,
               fullBody,
               htmlBody,
+              receivedAt,
             ]
           );
 
-          if (rows.length > 0) syncedCount++;
+          if (rows.length > 0) {
+            syncedCount++;
+            if (GEMINI_API_KEY) {
+              try {
+                const triage = await triageMessage(userId, rows[0]);
+                await saveTriageResult(userId, rows[0].id, triage);
+              } catch (triageErr) {
+                console.error(`Auto-triage failed for msg ${rows[0].id}:`, triageErr);
+              }
+            }
+          }
         }
       } catch (accountErr) {
         failedAccounts++;
@@ -1115,6 +1128,8 @@ app.post('/api/sync/gmail', verifyToken, async (req, res) => {
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+
 
 // ---------- Start ----------
 
