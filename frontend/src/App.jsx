@@ -515,7 +515,9 @@ export default function App() {
                   <iframe
                     title="Email Content"
                     sandbox="allow-popups allow-popups-to-escape-sandbox"
-                    srcDoc={selectedMsg.html_body}
+                     srcDoc={`<base target="_blank" />` + selectedMsg.html_body.replace(/<noscript[\s\S]*?<\/noscript>/gi, "")}
+
+
                     style={{ width: "100%", height: "100%", minHeight: 520, border: "none", background: "#fff" }}
                   />
                 ) : (
