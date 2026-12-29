@@ -644,9 +644,7 @@ useEffect(() => {
                             <span style={g.rowSender}>{cleanSenderName(m.sender)}</span>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                            <span style={{ ...g.chipTag, background: pMeta.bg, color: pMeta.color }}>
-                              {pMeta.label} · {m.priority_score ?? 0}
-                            </span>
+                             
                             <span style={{ fontSize: 11.5, color: "#5f6368" }}>
                               {formatShortDate(m.received_at)}
                             </span>
@@ -684,9 +682,7 @@ useEffect(() => {
                     <span style={g.sourceBadge}>
                       {(selectedMsg.source || "gmail").toUpperCase()}
                     </span>
-                    <span style={{ fontSize: 12, color: "#5f6368" }}>
-                      Score: <b>{selectedMsg.priority_score ?? 0}/100</b>
-                    </span>
+                    
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
